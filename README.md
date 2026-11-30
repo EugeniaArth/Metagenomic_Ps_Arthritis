@@ -12,7 +12,6 @@ This project starts with a focused case: **Psoriasis** and **Psoriatic Arthritis
 |---|:-----:|
 | **Psoriasis only** | 21 subjects (69 samples) |
 | **Psoriasis + Arthritis** (comorbid) | 7 subjects (19 samples) |
-| **Healthy controls** | ~47 subjects (OhJ_2014 + HMP_2012 skin) |
 | Body site | Skin (ear + elbow, left + right) |
 | Sequencing | Illumina HiSeq, MetaPhlAn3 profiles |
 | Source | [curatedMetagenomicData](https://waldronlab.io/curatedMetagenomicData/) |
@@ -42,42 +41,9 @@ signature? Can we decompose the signal into:
 Psoriasis-only (21) ────────→ microbiome profile
                                 │
 Psoriasis+Arthritis (7)  ──────→ microbiome profile
-                                │
-Healthy controls (47)   ──────→ baseline
+
+
 ```
-
-1. **CLR transform** the abundance matrix
-2. Fit a **multi-label / multi-output model** that can predict both
-   conditions independently
-3. Decompose signatures using **sparse CCA** or **NMF** into shared,
-   disease-specific, and interaction components
-4. Validate: can we learn arthritis-specific markers from the comorbid
-   group and recognise them in psoriasis-only patients?
-
----
-
-## Why this pair?
-
-- **No pure-arthritis group exists** in TettAJ_2016 — so a 4-way design
-  (healthy / A / B / both) is impossible. But a 2-group comparison
-  (Psoriasis vs Psoriasis+Arthritis) can still test whether arthritis
-  comorbidity shifts the microbial community.
-
-- The 7 comorbid subjects are the **same patients** as the psoriasis-only
-  group, differing only by arthritis status — an ideal setup to isolate
-  the arthritis signal.
-
----
-
-## Beyond this pair
-
-Once the method works on psoriasis↔arthritis, the framework generalises to:
-
-- AD ↔ AD+AllergicRhinitis (ChngKR_2016, n=5 vs 8)
-- Cross-study: train on psoriasis, predict on atopic dermatitis
-- Positive controls: CDI↔CD (n=127 comorbid), IBD↔BD (n=660 comorbid)
-- Synthetic mixtures of real profiles at known ratios
-
 ---
 
 ## Repository structure
@@ -96,5 +62,4 @@ Once the method works on psoriasis↔arthritis, the framework generalises to:
 ## References
 
 - Tett AJ et al. (2016) *Nat Commun.* PMID: [28649415](https://pubmed.ncbi.nlm.nih.gov/28649415)
-- Chng KR et al. (2016) *Microbiome.* PMID: [27562258](https://pubmed.ncbi.nlm.nih.gov/27562258)
 - curatedMetagenomicData: [waldronlab.io](https://waldronlab.io/curatedMetagenomicData/)
