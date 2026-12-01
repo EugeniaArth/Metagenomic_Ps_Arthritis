@@ -1,33 +1,25 @@
-#!/usr/bin/env Rscript
-# ============================================================================
-# scripts/01_load_and_clean.R
-# ── Phase 1: Load curatedMetagenomicData + merge supplementary metadata
-# ── Creates cleaned abundance table, merged metadata, subject-level summary
-# ── Saves to data/ directory as RDS + CSV for downstream use
-# ============================================================================
+# Find project root by walking upward from the current working directory.
+# This works when running from the project root, scripts/, or knitting in RStudio.
+find_project_root <- function(start = getwd()) {
+  path <- normalizePath(start, mustWork = TRUE)
+  repeat {
+    if (file.exists(file.path(path, "README.md")) &&
+        dir.exists(file.path(path, "data"))) return(path)
+    parent <- dirname(path)
+    if (identical(parent, path)) break
+    path <- parent
+  }
+  stop("Could not find project root (expected README.md and data/). ",
+       "Current working directory: ", getwd())
+}
 
-suppressPackageStartupMessages({
-  library(curatedMetagenomicData)
-  library(phyloseq)
-  library(TreeSummarizedExperiment)
-  library(SummarizedExperiment)
-  library(dplyr)
-  library(tidyr)
-  library(openxlsx)
-})
-
-# ── Configuration ────────────────────────────────────────────────────────────
-# Project root = working directory when running from project root
-PROJECT_ROOT <- normalizePath(getwd())
+PROJECT_ROOT <- find_project_root()
 DATA_DIR     <- file.path(PROJECT_ROOT, "data")
-dir.create(DATA_DIR, showWarnings = FALSE, recursive = TRUE)
 OUT_PREFIX   <- file.path(DATA_DIR, "TettAJ_ps_arthritis")
 dir.create(OUT_PREFIX, showWarnings = FALSE, recursive = TRUE)
 
-CATS       <- 6   # Keep taxa present in at least CATS samples
-MEAN_MIN   <- 0.01 # Mean relative abundance threshold (%)
-
-OUT_PREFIX <- file.path(DATA_DIR, "TettAJ_ps_arthritis")
+CATS     <- 6      # Keep taxa present in at least CATS samples
+MEAN_MIN <- 0.01   # Mean relative abundance threshold (%)
 
 cat("\n============================================================\n")
 cat(" PHASE 1 — Load and Clean\n")

@@ -1,17 +1,27 @@
 #!/usr/bin/env Rscript
-# ============================================================================
-# scripts/03_differential_abundance.R   --   Phase 3
-# ── Differential abundance analysis: taxon-level stats across 6 group comparisons
-# ── Produces volcano plots + taxon boxplots for publication-ready figures
-# ── Key taxa highlighted: S. epidermidis, S. caprae/capitis, C. acnes, 
-#    M. luteus, Malassezia spp., Staphylococcus aureus
-# ============================================================================
 suppressPackageStartupMessages({
-  library(phyloseq); library(dplyr)
-  library(ggplot2);  library(patchwork)
+  library(phyloseq)
+  library(dplyr)
+  library(ggplot2)
+  library(patchwork)
 })
 
-PROJ_ROOT <- normalizePath(getwd())
+# Find project root by walking upward from the current working directory.
+# This works when running from the project root, scripts/, or knitting in RStudio.
+find_project_root <- function(start = getwd()) {
+  path <- normalizePath(start, mustWork = TRUE)
+  repeat {
+    if (file.exists(file.path(path, "README.md")) &&
+        dir.exists(file.path(path, "data"))) return(path)
+    parent <- dirname(path)
+    if (identical(parent, path)) break
+    path <- parent
+  }
+  stop("Could not find project root (expected README.md and data/). ",
+       "Current working directory: ", getwd())
+}
+
+PROJ_ROOT <- find_project_root()
 DATA_DIR  <- file.path(PROJ_ROOT, "data")
 FIG_DIR   <- file.path(PROJ_ROOT, "figures")
 dir.create(FIG_DIR, recursive = TRUE, showWarnings = FALSE)
@@ -27,15 +37,22 @@ cat(sprintf("Loaded: %d taxa, %d samples\n\n", ntaxa(ps), nsamples(ps)))
 pal <- c(Pso_only = "#1b6b8a", Pso_Arthritis = "#d95f2e")
 
 # ══════════════════════════════════════════════════════════════════════════════
-# GROUP COMPARISONS (6 total — matching analysis plan §3)
+# GROUP COMPARISONS
+# A-C: paired lesional vs non-lesional within subjects.
+# D-F: Pso-only vs Pso+Arthritis in non-lesional skin.
+# G-I: Pso-only vs Pso+Arthritis in lesional skin.
+# All comparisons aggregate repeated samples to one abundance profile per subject.
 # ══════════════════════════════════════════════════════════════════════════════
 comparisons <- list(
-  A_All =   list(desc = "Lesional vs Non-lesional | All sites",       filter = function(d){ d$lesion_status != "" }),
-  B_Ear =   list(desc = "Lesional vs Non-lesional | Ear only",        filter = function(d){ d$body_site_short == "ear" & d$lesion_status != "" }),
-  C_Elbow = list(desc = "Lesional vs Non-lesional | Elbow only",      filter = function(d){ d$body_site_short == "elbow" & d$lesion_status != "" }),
-  D_Grp   = list(desc = "Pso-only vs Pso+Arth | All sites",           filter = function(d){ d$lesion_status == "non-le sional" & d$disease_group != "" }),
-  E_Grp_E = list(desc = "Pso-only vs Pso+Arth | Ear only",            filter = function(d){ d$lesion_status == "non-le sional" & d$body_site_short == "ear" }),
-  F_Grp_L = list(desc = "Pso-only vs Pso+Arth | Elbow only",          filter = function(d){ d$lesion_status == "non-le sional" & d$body_site_short == "elbow" })
+  A_All = list(type = "lesion", site = "all", desc = "Lesional vs non-lesional - all sites"),
+  B_Ear = list(type = "lesion", site = "ear", desc = "Lesional vs non-lesional - ear"),
+  C_Elbow = list(type = "lesion", site = "elbow", desc = "Lesional vs non-lesional - elbow"),
+  D_Grp = list(type = "disease", site = "all", lesion = "non-lesional", desc = "Pso-only vs Pso+Arthritis - all sites - non-lesional"),
+  E_Grp_E = list(type = "disease", site = "ear", lesion = "non-lesional", desc = "Pso-only vs Pso+Arthritis - ear - non-lesional"),
+  F_Grp_L = list(type = "disease", site = "elbow", lesion = "non-lesional", desc = "Pso-only vs Pso+Arthritis - elbow - non-lesional"),
+  G_Grp_Lesional = list(type = "disease", site = "all", lesion = "lesional", desc = "Pso-only vs Pso+Arthritis - all sites - lesional"),
+  H_Grp_Lesional_E = list(type = "disease", site = "ear", lesion = "lesional", desc = "Pso-only vs Pso+Arthritis - ear - lesional"),
+  I_Grp_Lesional_L = list(type = "disease", site = "elbow", lesion = "lesional", desc = "Pso-only vs Pso+Arthritis - elbow - lesional")
 )
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -45,76 +62,113 @@ comparisons <- list(
 # ══════════════════════════════════════════════════════════════════════════════
 cat("-- Computing per-taxon differential abundance ──\n\n")
 
-# Paired delta computation (same as in Phase 2, recompute for consistency)
-richness_vec <- rowSums(ot_mat > 0)
-gini_vec     <- apply(ot_mat, 1, function(x) { p <- x / sum(x); return(sum(p^2)) })
-pdelta_list  <- list()
+# Aggregate repeated samples to subject-level profiles before inferential tests.
+# This avoids treating multiple sites from the same participant as independent.
+aggregate_subject_profiles <- function(meta, abund, keys) {
+  key_frame <- meta[, keys, drop = FALSE]
+  row_key <- do.call(paste, c(lapply(key_frame, as.character), sep = "|"))
+  groups <- split(seq_len(nrow(meta)), row_key)
+  first_rows <- vapply(groups, `[`, integer(1), 1L)
+  agg_meta <- meta[first_rows, , drop = FALSE]
+  agg_abund <- do.call(rbind, lapply(groups, function(ix) {
+    colMeans(abund[ix, , drop = FALSE], na.rm = TRUE)
+  }))
+  rownames(agg_abund) <- names(groups)
+  colnames(agg_abund) <- colnames(abund)
+  rownames(agg_meta) <- names(groups)
+  list(meta = agg_meta, otu = agg_abund)
+}
 
+pdelta_list <- list()
 for (sn in names(comparisons)) {
   cmp <- comparisons[[sn]]
-  idx <- which(cmp$filter(sd_df))
-  
-  if (length(idx) < 4) next   # too few samples
-  
-  subset_meta <- sd_df[idx,,drop = FALSE]
-  ot_subset   <- ot_mat[idx,,drop = FALSE]
-  
+  keep <- if (cmp$type == "lesion") {
+    !is.na(sd_df$lesion_status) &
+      (cmp$site == "all" | sd_df$body_site_short == cmp$site)
+  } else {
+    sd_df$lesion_status == cmp$lesion &
+      (cmp$site == "all" | sd_df$body_site_short == cmp$site)
+  }
+  keep[is.na(keep)] <- FALSE
+  idx <- which(keep)
+  if (length(idx) < 4) next
+
+  subset_meta <- sd_df[idx, , drop = FALSE]
+  subset_otu <- ot_mat[idx, , drop = FALSE]
+  agg_keys <- if (cmp$type == "lesion") c("subject_id", "lesion_status") else "subject_id"
+  agg <- aggregate_subject_profiles(subset_meta, subset_otu, agg_keys)
+
+  if (cmp$type == "lesion") {
+    has_lesion <- unique(agg$meta$subject_id[agg$meta$lesion_status == "lesional"])
+    has_nonlesion <- unique(agg$meta$subject_id[agg$meta$lesion_status == "non-lesional"])
+    paired_subjects <- intersect(has_lesion, has_nonlesion)
+    agg_rows <- agg$meta$subject_id %in% paired_subjects
+    agg$meta <- agg$meta[agg_rows, , drop = FALSE]
+    agg$otu <- agg$otu[agg_rows, , drop = FALSE]
+  }
+
   pdelta_list[[sn]] <- list(
-    meta     = subset_meta,
-    otu      = ot_subset,
-    desc     = cmp$desc,
-    is_paired = sn %in% c("A_All", "B_Ear", "C_Elbow")
+    meta = agg$meta,
+    otu = agg$otu,
+    desc = cmp$desc,
+    type = cmp$type,
+    is_paired = cmp$type == "lesion",
+    group1 = if (cmp$type == "lesion") "lesional" else "Pso_only",
+    group2 = if (cmp$type == "lesion") "non-lesional" else "Pso_Arthritis"
   )
 }
 
-# Run tests: wilcox.test per taxon for each comparison
+# Per-taxon tests on subject-level profiles: paired Wilcoxon for lesion contrasts,
+# independent Wilcoxon rank-sum for arthritis contrasts.
 all_results <- list()
-
 for (sn in names(pdelta_list)) {
   info <- pdelta_list[[sn]]
-  cat(sprintf("%-8s: %-50s\n", sn, info$desc))
-  
-  # For paired tests (A/B/C): compare lesion statuses; for group tests (D/E/F): compare disease groups
+  cat(sprintf("%-16s: %s\n", sn, info$desc))
+
   if (info$is_paired) {
-    grp_labels <- info$meta$lesion_status
-    grp_names  <- c("non-le sional", "le sional")
+    subjects <- intersect(
+      info$meta$subject_id[info$meta$lesion_status == info$group1],
+      info$meta$subject_id[info$meta$lesion_status == info$group2]
+    )
+    i1 <- match(subjects, info$meta$subject_id[info$meta$lesion_status == info$group1])
+    i2 <- match(subjects, info$meta$subject_id[info$meta$lesion_status == info$group2])
+    rows1 <- which(info$meta$lesion_status == info$group1)[i1]
+    rows2 <- which(info$meta$lesion_status == info$group2)[i2]
   } else {
-    grp_labels <- info$meta$disease_group
-    grp_names  <- c("Pso_only", "Pso_Arthritis")
+    rows1 <- which(info$meta$disease_group == info$group1)
+    rows2 <- which(info$meta$disease_group == info$group2)
+    subjects <- character()
   }
-  grp_factor <- factor(grp_labels, levels = grp_names)
-  
-  # Wilcox per taxon
+
   test_results <- lapply(seq_len(ncol(info$otu)), function(j) {
-    x_vals <- info$otu[,j]
-    
+    x1 <- info$otu[rows1, j]
+    x2 <- info$otu[rows2, j]
     tryCatch({
-      wt <- wilcox.test(x_vals ~ grp_factor, alternative = "two.sided")
-      
-      # Log2 fold-change: mean(group==yes) - mean(group==no), on log10(abund + 0.001) then convert
-      grp_levels <- levels(grp_factor)
-      grp1_idx  <- which(as.character(grp_factor) == grp_levels[1])
-      grp2_idx  <- which(as.character(grp_factor) == grp_levels[2])
-      
-      if (length(grp1_idx) >= 2 && length(grp2_idx) >= 2) {
-        log2fc_val <- log2((mean(info$otu[grp1_idx,j]) + 1e-6) / (mean(info$otu[grp2_idx,j]) + 1e-6))
+      if (info$is_paired) {
+        wt <- wilcox.test(x1, x2, paired = TRUE, exact = FALSE)
       } else {
-        log2fc_val <- NA_real_
+        wt <- wilcox.test(x1, x2, paired = FALSE, exact = FALSE)
       }
-      
-      list(statistic = wt$statistic,
-           p_value   = wt$p.value,
-           log2fc    = log2fc_val,
-           n_grp1    = length(grp1_idx),
-           n_grp2    = length(grp2_idx))
+      fc <- log2((mean(x1, na.rm = TRUE) + 1e-6) / (mean(x2, na.rm = TRUE) + 1e-6))
+      list(statistic = unname(wt$statistic), p_value = wt$p.value,
+           log2fc = fc, n_grp1 = length(x1), n_grp2 = length(x2))
     }, error = function(e) {
-      list(statistic = NA_real_, p_value = 1, log2fc = NA_real_)
+      list(statistic = NA_real_, p_value = NA_real_, log2fc = NA_real_,
+           n_grp1 = length(x1), n_grp2 = length(x2))
     })
   })
-  
-  all_results[[sn]] <- do.call(rbind.data.frame, test_results)
-  all_results[[sn]]$taxon_name <- colnames(ot_mat)
-  cat(sprintf("  Done (%d taxa tested)\n", length(test_results)))
+
+  all_results[[sn]] <- data.frame(
+    statistic = vapply(test_results, function(z) as.numeric(z$statistic), numeric(1)),
+    p_value = vapply(test_results, function(z) as.numeric(z$p_value), numeric(1)),
+    log2fc = vapply(test_results, function(z) as.numeric(z$log2fc), numeric(1)),
+    n_grp1 = vapply(test_results, function(z) as.integer(z$n_grp1), integer(1)),
+    n_grp2 = vapply(test_results, function(z) as.integer(z$n_grp2), integer(1)),
+    taxon_name = colnames(ot_mat),
+    stringsAsFactors = FALSE
+  )
+  cat(sprintf("  Subjects: %d vs %d; taxa tested: %d\n",
+              length(rows1), length(rows2), length(test_results)))
 }
 
 # Combine results with metadata
@@ -123,9 +177,16 @@ results_combined <- bind_rows(lapply(names(all_results), function(sn) {
   res$comparison_id <- sn
   res$comparison_desc <- pdelta_list[[sn]]$desc
   res$is_paired <- pdelta_list[[sn]]$is_paired
-  res$n_samples  <- ifelse(res$is_paired,
-                           paste0(pdelta_list[[sn]]$meta$subject_id |> unique() |> length(), " subjects"),
-                           pdelta_list[[sn]]$meta |> table(disease_group) |> toString())
+  n_subs <- length(unique(pdelta_list[[sn]]$meta$subject_id))
+  grp_vals <- unique(as.character(pdelta_list[[sn]]$meta$disease_group))
+  grp_counts <- paste(sapply(grp_vals, function(g) paste0(g, "=", sum(pdelta_list[[sn]]$meta$disease_group==g))), collapse=", ")
+  if (pdelta_list[[sn]]$is_paired) {
+    res$analysis_unit <- rep("paired subjects", nrow(res))
+    res$group_sizes <- rep(paste0(n_subs, " matched subjects"), nrow(res))
+  } else {
+    res$analysis_unit <- rep("independent subjects", nrow(res))
+    res$group_sizes <- rep(paste0(grp_counts, " subjects"), nrow(res))
+  }
   res
 }))
 
@@ -136,10 +197,11 @@ results_combined$padj <- results_combined |>
   ungroup() |> 
   pull(padj)
 
-results_combined$significant <- results_combined$padj < 0.05
+results_combined$significant <- !is.na(results_combined$padj) & results_combined$padj < 0.05
 
-cat(sprintf("\n  Significant features (FDR < 0.05): %d / %d tests\n",
-            sum(results_combined$significant), nrow(results_combined)))
+cat(sprintf("\n  Significant features (FDR < 0.05): %d / %d tests (%d with NA adjusted p-values)\n",
+            sum(results_combined$significant, na.rm = TRUE), nrow(results_combined),
+            sum(is.na(results_combined$padj))))
 
 # Save full results
 write.csv(results_combined,
@@ -150,34 +212,55 @@ cat("Saved: diff_abundance_results.csv\n\n")
 # ══════════════════════════════════════════════════════════════════════════════
 # VOLCANO PLOTS (log2FC vs –log10(padj)) for all 6 comparisons
 # ══════════════════════════════════════════════════════════════════════════════
-cat("-- Generating volcano plots ──\n")
+cat("-- Generating publication-ready volcano plots ──\n")
 
-volcanos <- list()
-for (sn in names(all_results)) {
-  res <- results_combined[results_combined$comparison_id == sn, ]
-  res$log10padj <- -log10(res$padj + 1e-10)
-  res$upreg     <- factor(ifelse(res$log2fc > 0 & res$significant, "Up",
-                         ifelse(res$log2fc < 0 & res$significant, "Down", "NS")),
-                          levels = c("Up", "Down", "NS"))
-  
-  volcanos[[sn]] <- ggplot(res, aes(x = log2fc, y = log10padj, colour = upreg)) +
-    geom_point(size = 1, alpha = 0.7) +
-    scale_colour_manual(values = c(Up = "#d95f2e", Down = "#1b6b8a", NS = "grey50")) +
-    geom_vline(xintercept = 0, linetype = "dashed", color = "grey70", linewidth = 0.5) +
-    geom_hline(yintercept = -log10(0.05), linetype = "dotted", color = "red", linewidth = 0.5) +
-    facet_wrap(~comparison_id, scales = "free_y") +
-    labs(title = "", x = "Log₂ Fold Change", y = expression(-log[10](italic(p)[adjusted]))) +
-    theme_minimal(base_size = 10) +
-    theme(plot.title = element_text(face = "bold", size = 11),
-          strip.text = element_text(size = 9, face = "bold"),
-          legend.position = "none",
-          axis.text.x = element_text(size = 8),
-          axis.text.y = element_text(size = 8))
-}
+volcano_df <- results_combined |>
+  mutate(
+    comparison_desc = factor(comparison_desc,
+      levels = vapply(pdelta_list, `[[`, character(1), "desc")),
+    log10padj = -log10(pmax(padj, .Machine$double.xmin)),
+    direction = case_when(
+      is.na(padj) ~ "Unavailable",
+      significant & log2fc > 0 ~ "FDR < 0.05; group 1 higher",
+      significant & log2fc < 0 ~ "FDR < 0.05; group 2 higher",
+      TRUE ~ "Not significant"
+    )
+  ) |>
+  filter(is.finite(log2fc), is.finite(log10padj))
 
-ggsave(file.path(FIG_DIR, "fig04_volcano_all.png"),
-       wrap_plots(volcanos, ncol = 3), width = 15, height = 10, dpi = 300, bg = "white")
-cat("Saved: fig04_volcano_all.png\n\n")
+p_volcano <- ggplot(volcano_df, aes(x = log2fc, y = log10padj, colour = direction)) +
+  geom_point(size = 1.6, alpha = 0.78) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55", linewidth = 0.4) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dotted", colour = "firebrick", linewidth = 0.5) +
+  facet_wrap(~comparison_desc, ncol = 3, scales = "free_y",
+             labeller = labeller(comparison_desc = label_wrap_gen(width = 34))) +
+  scale_colour_manual(values = c(
+    "FDR < 0.05; group 1 higher" = "#d95f2e",
+    "FDR < 0.05; group 2 higher" = "#1b6b8a",
+    "Not significant" = "grey65",
+    "Unavailable" = "grey85"
+  ), drop = FALSE) +
+  labs(
+    title = "Differential abundance across psoriasis and arthritis comparisons",
+    subtitle = "Each point is a taxon; horizontal line marks adjusted p = 0.05.\nPositive log₂FC means higher abundance in the first group listed in each panel.",
+    x = "log2 fold change (group 1 / group 2)",
+    y = expression(-log[10](adjusted~p)),
+    colour = NULL
+  ) +
+  theme_bw(base_size = 10) +
+  theme(
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(size = 9),
+    strip.text = element_text(face = "bold", size = 9),
+    axis.title = element_text(size = 10),
+    axis.text = element_text(size = 8),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  )
+
+ggsave(file.path(FIG_DIR, "fig04_volcano_all.png"), p_volcano,
+       width = 15, height = 9, dpi = 300, bg = "white")
+cat("Saved publication-ready figure: fig04_volcano_all.png\n\n")
 
 # Top differentially abundant taxa overall (by most significant p-value across any comparison)
 top_taxa <- results_combined |>
@@ -201,9 +284,10 @@ for (kt in key_taxa) {
     m_res <- results_combined[results_combined$taxon_name %in% matches & results_combined$significant, ]
     if (nrow(m_res) > 0) {
       for (mr in seq_len(nrow(m_res))) {
+        row_data <- m_res[mr, , drop = FALSE]
         cat(sprintf("  %-70s %s: log2FC=%.2f, adj_p=%.4f\n",
-                    mr$taxon_name, mr$comparison_desc,
-                    mr$log2fc, mr$padj))
+                    row_data$taxon_name, row_data$comparison_desc,
+                    row_data$log2fc, row_data$padj))
       }
     } else {
       m_any <- results_combined[results_combined$taxon_name %in% matches, ]
@@ -227,31 +311,29 @@ global_rank <- results_combined |>
   arrange(best_padj) |>
   head(15)
 
-# For each comparison, select top 5 most significant taxa
-plot_data <- do.call(rbind, lapply(names(all_results), function(sn) {
-  cmp_res <- results_combined[results_combined$comparison_id == sn, ]
-  top_n   <- 5
-  
-  # Get taxon names in order of significance
-  ordered_taxa <- cmp_res$taxon_name[order(cmp_res$padj)][seq_len(min(top_n, nrow(cmp_res)))]
-  
-  # Prepare per-taxa boxplot data
+# For each comparison, select top 5 taxa and assemble plotting rows consistently
+plot_rows <- list()
+plot_i <- 0L
+for (sn in names(all_results)) {
+  cmp_res <- results_combined[results_combined$comparison_id == sn, , drop = FALSE]
+  cmp_res <- cmp_res[order(cmp_res$padj, na.last = TRUE), , drop = FALSE]
+  ordered_taxa <- head(cmp_res$taxon_name, 5)
+
   tmp <- pdelta_list[[sn]]
-  grp <- if(tmp$is_paired) tmp$meta$lesion_status else tmp$meta$disease_group
-  
-  lapply(ordered_taxa, function(tn) {
-    abund_vals <- tmp$otu[, tn]
-    grp_factor <- factor(grp, levels = unique(grp))
-    
-    data.frame(
-      taxon = tn,
-      abundance = abund_vals,
-      group     = as.character(grp_factor),
-      comparison_id = sn,
+  grp <- if (tmp$is_paired) tmp$meta$lesion_status else tmp$meta$disease_group
+
+  for (tn in ordered_taxa) {
+    plot_i <- plot_i + 1L
+    plot_rows[[plot_i]] <- data.frame(
+      taxon = rep(tn, nrow(tmp$otu)),
+      abundance = as.numeric(tmp$otu[, tn]),
+      group = as.character(grp),
+      comparison_id = rep(sn, nrow(tmp$otu)),
       stringsAsFactors = FALSE
     )
-  }) |> do.call(what = "rbind")
-}))
+  }
+}
+plot_data <- dplyr::bind_rows(plot_rows)
 
 # Add log-transformed abundances for better visualization
 plot_data$log_abund <- log10(plot_data$abundance + 0.001)
@@ -280,21 +362,7 @@ if (nrow(plot_data) > 0) {
          p_box_all, width = 14, height = 20, dpi = 300, bg = "white")
   cat("Saved: fig05_taxa_abundance_patterns.png\n")
   
-  # Heatmap-style: log2FC values across comparisons for top 15 taxa
-  heatmap_df <- reshape(global_rank[c("taxon_name", "best_padj", "best_fc")], 
-                        idvar = "taxon_name", timevar = "comparison_id",
-                        direction = "wide")
-  heatmap_values <- matrix(NA_real_, nrow = nrow(global_rank), ncol = length(unique(results_combined$comparison_id)))
-  
-  for (i in seq_len(nrow(global_rank))) {
-    for (j in seq_along(unique(results_combined$comparison_id))) {
-      cid <- unique(results_combined$comparison_id)[j]
-      val <- results_combined$results_combined$comparison_id == cid & results_combined$taxon_name == global_rank$taxon_name[i], "log2fc"]
-      heatmap_values[i,j] <- if(length(val)>0) val[1] else NA
-    }
-  }
-  
-  # Use simplified version: bar chart of signficance across comparisons
+  # Summary bar chart of signed significance across comparisons
   sig_bar <- results_combined |>
     mutate(signed_logpadj = sign(log2fc) * (-log10(padj + 1e-10))) |>
     filter(!is.na(signed_logpadj)) |>
@@ -303,13 +371,13 @@ if (nrow(plot_data) > 0) {
     arrange(sign(significant) * (-log10(padj + 1e-10)))
   
   if (nrow(sig_bar) > 0) {
-    p_sigbar <- ggplot(sig_bar, aes(x = fct_reorder(taxon_clean, abs(signed_logpadj)), 
+    p_sigbar <- ggplot(sig_bar, aes(x = reorder(taxon_clean, abs(signed_logpadj)), 
                                      y = signed_logpadj, fill = significant)) +
       geom_col(alpha = 0.8) +
       coord_flip() +
-      scale_fill_manual(values = c(FALSE = "grey50", TRUE = "#ff7f0e")) +
+      scale_fill_manual(values = c("FALSE" = "grey50", "TRUE" = "#ff7f0e")) +
       labs(title = "Significance Across Comparisons",
-           x = "Taxon", y = expression(sign(log2(F.C)) * "-"*log[10](p"[ad]") )) +
+           x = "Taxon", y = "Signed -log10(adjusted p-value)") +
       theme_minimal(base_size = 10) +
       theme(axis.text.x = element_text(size = 8),
             plot.title = element_text(face = "bold", size = 11))
@@ -321,9 +389,125 @@ if (nrow(plot_data) > 0) {
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
+# ARTHRITIS EFFECT MODIFICATION OF THE LESION SIGNATURE
+# Subject-level paired-change analysis, matched within body site:
+#   delta_CLR = mean(CLR lesional) - mean(CLR non-lesional)
+#   interaction effect = mean(delta_CLR in Pso+Arth) - mean(delta_CLR in Pso-only)
+# This tests effect modification; it is not a causal difference-in-differences estimate.
+# ══════════════════════════════════════════════════════════════════════════════
+cat("\n-- Arthritis modification of lesion-associated taxon shifts --\n")
+
+# CLR transform each sample across taxa; pseudocount is in relative-abundance units.
+clr_mat <- log(ot_mat + 1e-6)
+clr_mat <- sweep(clr_mat, 1, rowMeans(clr_mat), FUN = "-")
+clr_mat <- clr_mat[rownames(sd_df), , drop = FALSE]
+
+interaction_rows <- list()
+for (site_name in c("ear", "elbow")) {
+  site_idx <- which(sd_df$body_site_short == site_name)
+  site_meta <- sd_df[site_idx, , drop = FALSE]
+  site_clr <- clr_mat[site_idx, , drop = FALSE]
+  site_rows <- list()
+
+  for (subject in unique(site_meta$subject_id)) {
+    sub_idx <- which(site_meta$subject_id == subject)
+    les_idx <- sub_idx[site_meta$lesion_status[sub_idx] == "lesional"]
+    non_idx <- sub_idx[site_meta$lesion_status[sub_idx] == "non-lesional"]
+    if (!length(les_idx) || !length(non_idx)) next
+
+    # Average repeated left/right samples within subject x site x lesion state.
+    delta <- colMeans(site_clr[les_idx, , drop = FALSE]) -
+             colMeans(site_clr[non_idx, , drop = FALSE])
+    site_rows[[length(site_rows) + 1L]] <- data.frame(
+      subject_id = subject,
+      site = site_name,
+      disease_group = as.character(site_meta$disease_group[sub_idx[1]]),
+      taxon = names(delta),
+      delta_clr = as.numeric(delta),
+      stringsAsFactors = FALSE
+    )
+  }
+
+  interaction_rows[[site_name]] <- if (length(site_rows)) dplyr::bind_rows(site_rows) else data.frame()
+  if (nrow(interaction_rows[[site_name]])) {
+    subject_groups <- unique(interaction_rows[[site_name]][, c("subject_id", "disease_group")])
+    group_counts <- table(factor(subject_groups$disease_group,
+                                 levels = c("Pso_only", "Pso_Arthritis")))
+    cat(sprintf("  %s: complete paired subjects Pso-only=%d; Pso+Arthritis=%d\n",
+                site_name, unname(group_counts["Pso_only"]),
+                unname(group_counts["Pso_Arthritis"])))
+  }
+}
+
+interaction_data <- dplyr::bind_rows(interaction_rows)
+interaction_results <- list()
+
+# Compare lesion deltas between arthritis groups, per taxon and site.
+for (site_name in c("ear", "elbow")) {
+  site_data <- interaction_data[interaction_data$site == site_name, , drop = FALSE]
+  for (taxon_name in colnames(ot_mat)) {
+    tax_data <- site_data[site_data$taxon == taxon_name, , drop = FALSE]
+    pso_delta <- tax_data$delta_clr[tax_data$disease_group == "Pso_only"]
+    psa_delta <- tax_data$delta_clr[tax_data$disease_group == "Pso_Arthritis"]
+    p_value <- NA_real_
+    if (length(pso_delta) >= 2 && length(psa_delta) >= 2) {
+      p_value <- tryCatch(wilcox.test(psa_delta, pso_delta, exact = FALSE)$p.value,
+                          error = function(e) NA_real_)
+    }
+    interaction_results[[length(interaction_results) + 1L]] <- data.frame(
+      site = site_name,
+      taxon = taxon_name,
+      n_pso_only = length(pso_delta),
+      n_pso_arthritis = length(psa_delta),
+      mean_delta_pso_only = if (length(pso_delta)) mean(pso_delta) else NA_real_,
+      mean_delta_pso_arthritis = if (length(psa_delta)) mean(psa_delta) else NA_real_,
+      interaction_effect = if (length(pso_delta) && length(psa_delta))
+        mean(psa_delta) - mean(pso_delta) else NA_real_,
+      p_value = p_value,
+      stringsAsFactors = FALSE
+    )
+  }
+}
+interaction_results <- dplyr::bind_rows(interaction_results)
+interaction_results$padj <- p.adjust(interaction_results$p_value, method = "BH")
+interaction_results$significant <- !is.na(interaction_results$padj) &
+  interaction_results$padj < 0.05
+
+write.csv(interaction_results,
+          file.path(DATA_DIR, "TettAJ_ps_arthritis/arthritis_lesion_interaction_results.csv"),
+          row.names = FALSE)
+cat(sprintf("  Interaction results: %d taxon-site rows; %d testable; %d FDR < 0.05\n",
+            nrow(interaction_results), sum(!is.na(interaction_results$p_value)),
+            sum(interaction_results$significant, na.rm = TRUE)))
+
+# Plot the arthritis modification effect by site.
+interaction_plot_data <- interaction_results[
+  is.finite(interaction_results$interaction_effect) & is.finite(interaction_results$padj), , drop = FALSE]
+if (nrow(interaction_plot_data)) {
+  interaction_plot_data$minus_log10_padj <- -log10(pmax(interaction_plot_data$padj,
+                                                        .Machine$double.xmin))
+  p_interaction <- ggplot(interaction_plot_data,
+                          aes(x = interaction_effect, y = minus_log10_padj,
+                              colour = significant)) +
+    geom_point(alpha = 0.75, size = 1.8) +
+    geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+    geom_hline(yintercept = -log10(0.05), linetype = "dotted", colour = "firebrick") +
+    facet_wrap(~site, nrow = 1) +
+    scale_colour_manual(values = c("FALSE" = "grey65", "TRUE" = "#d95f2e")) +
+    labs(title = "Does arthritis modify the lesion-associated taxon shift?",
+         subtitle = "Effect = lesion delta in Pso+Arthritis minus lesion delta in Pso-only; subject-level, exploratory.",
+         x = "Difference in within-subject lesion effect (CLR units)",
+         y = "-log10(BH-adjusted p-value)", colour = "FDR < 0.05") +
+    theme_bw(base_size = 10) +
+    theme(plot.title = element_text(face = "bold"), legend.position = "bottom")
+  ggsave(file.path(FIG_DIR, "fig07_arthritis_lesion_interaction.png"),
+         p_interaction, width = 10, height = 5, dpi = 300, bg = "white")
+  cat("  Interaction figure saved: fig07_arthritis_lesion_interaction.png\n")
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
 # SUMMARY REPORT
 # ══════════════════════════════════════════════════════════════════════════════
-cat("============================================================\n")
 cat(" PHASE 3 COMPLETE\n")
 cat("============================================================\n\n")
 
@@ -337,7 +521,7 @@ cat(sprintf("\nDIFFERENTIAL ABUNDANCE SUMMARY:\n"))
 for (sn in names(all_results)) {
   n_sig <- sum(results_combined$comparison_id == sn & results_combined$significant)
   cat(sprintf("  %-8s: %d / %d tests significant (FDR<0.05)\n", 
-              sn, n_sig, length(all_results[[sn]])))
+              sn, n_sig, nrow(all_results[[sn]])))
 }
 
 cat("\nNext step: Run scripts/04_multi_label_class.R\n")

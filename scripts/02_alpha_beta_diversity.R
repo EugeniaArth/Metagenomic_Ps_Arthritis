@@ -1,17 +1,19 @@
-#!/usr/bin/env Rscript
-# ============================================================================
-# scripts/02_alpha_beta_diversity.R   --   Phase 2 (final)
-# ── Alpha diversity + Beta diversity (PCoA via cmdscale)
-# ── Paired lesional vs non-lesional Wilcoxon tests + PERMANOVA
-# ── Publications-ready figures: fig02_alpha*, fig03_beta*
-# ════════════════════════════════════════════════════════════════════════════
+# Find project root by walking upward from the current working directory.
+# This works when running from the project root, scripts/, or knitting in RStudio.
+find_project_root <- function(start = getwd()) {
+  path <- normalizePath(start, mustWork = TRUE)
+  repeat {
+    if (file.exists(file.path(path, "README.md")) &&
+        dir.exists(file.path(path, "data"))) return(path)
+    parent <- dirname(path)
+    if (identical(parent, path)) break
+    path <- parent
+  }
+  stop("Could not find project root (expected README.md and data/). ",
+       "Current working directory: ", getwd())
+}
 
-suppressPackageStartupMessages({
-  library(phyloseq); library(vegan); library(dplyr)
-  library(ggplot2);  library(patchwork)
-})
-
-PROJ_ROOT <- normalizePath(getwd())
+PROJ_ROOT <- find_project_root()
 DATA_DIR  <- file.path(PROJ_ROOT, "data")
 FIG_DIR   <- file.path(PROJ_ROOT, "figures")
 dir.create(FIG_DIR, recursive = TRUE, showWarnings = FALSE)
