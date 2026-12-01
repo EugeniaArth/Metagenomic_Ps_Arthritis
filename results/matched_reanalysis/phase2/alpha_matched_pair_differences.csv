@@ -1,0 +1,14 @@
+"pair_id","subj_id","site","lesion_sample","nonlesional_sample","drich","dgini"
+"TettAJ_2016106_ear","TettAJ_2016106","ear","SK_CT106RCL_t1M14","SK_CT106RCR_t1M14",-5,-0.0825067195587296
+"TettAJ_201616_ear","TettAJ_201616","ear","Steph_b2_49","Steph_b2_50",5,-0.269189067157979
+"TettAJ_201617_ear","TettAJ_201617","ear","Steph_b2_53","Steph_b2_54",13,-0.112051612985114
+"TettAJ_201620_ear","TettAJ_201620","ear","Steph_b2_65","Steph_b2_66",-14,0.388172175987081
+"TettAJ_20166_ear","TettAJ_20166","ear","Steph_b2_17","Steph_b2_18",-3,0.587207159606745
+"TettAJ_2016104_elbow","TettAJ_2016104","elbow","SK_CT104OSL_t1M14","SK_CT104OSR_t1M14",-8,0.0230450742867496
+"TettAJ_2016108_elbow","TettAJ_2016108","elbow","SK_CT108OSR_t1M14","SK_CT108OSL_t1M14",17,0.671048614940697
+"TettAJ_201613_elbow","TettAJ_201613","elbow","Steph_b2_39","Steph_b2_40",-19,-0.148882448137911
+"TettAJ_201615_elbow","TettAJ_201615","elbow","Steph_b2_47","Steph_b2_48",-2,-0.0376981101921406
+"TettAJ_201616_elbow","TettAJ_201616","elbow","Steph_b2_51","Steph_b2_52",-55,-0.130997135900665
+"TettAJ_201617_elbow","TettAJ_201617","elbow","Steph_b2_56","Steph_b2_55",-15,-0.276847249069342
+"TettAJ_201620_elbow","TettAJ_201620","elbow","Steph_b2_68","Steph_b2_67",-13,-0.464088148153417
+"TettAJ_201621_elbow","TettAJ_201621","elbow","Steph_b2_71","Steph_b2_72",-9,-0.10261010851936

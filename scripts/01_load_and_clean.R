@@ -1,3 +1,12 @@
+#!/usr/bin/env Rscript
+suppressPackageStartupMessages({
+  library(curatedMetagenomicData)
+  library(SummarizedExperiment)
+  library(phyloseq)
+  library(dplyr)
+  library(openxlsx)
+})
+
 # Find project root by walking upward from the current working directory.
 # This works when running from the project root, scripts/, or knitting in RStudio.
 find_project_root <- function(start = getwd()) {
@@ -220,17 +229,6 @@ tax_full <- rdf_all[, cols_tax, drop = FALSE]
 # Reorder + subset to match filtered_abund exactly
 rownames(tax_full) <- rownames(abund)  # align with original
 tax_filterd <- tax_full[rownames(filtered_abund), , drop = FALSE]
-
-phylo_tree <- NULL
-if (inherits(se, "TreeSummarizedExperiment")) {
-  tryCatch({
-    tr <- downTree(se, type="phylo")
-    if (hasTopology(tr)) {
-      phylo_tree <- tr
-      cat(sprintf("  Phylogenetic tree: %d tips\n", length(phylo_tree$tip.label)))
-    }
-  }, error = function(e) cat("  No phylogenetic tree extracted.\n"))
-}
 
 ps <- phyloseq(
   otu_table(filtered_abund, taxa_are_rows = TRUE),

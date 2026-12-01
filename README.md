@@ -34,7 +34,7 @@ From the paper's Supplementary Table S2 (`41522_2017_22_MOESM1_ESM.xlsx`): PASI 
 
 ### Data Pipeline Outputs
 
-All processed data saved under `data/TettAJ_ps_arthritis/`:
+Processed inputs and Phase 1 objects are stored under `data/TettAJ_ps_arthritis/`; current Phase 2/3 results are under `results/matched_reanalysis/`.
 
 | File | Description |
 |------|-------------|
@@ -42,7 +42,6 @@ All processed data saved under `data/TettAJ_ps_arthritis/`:
 | `_subj_abund.rds` | Subject-aggregated abundance matrix (28 subjects × 71 taxa) |
 | `_filtered_abundance.csv` | Taxon abundances, samples × taxa |
 | `_metadata_all.csv` | Full sample-level metadata with supplement merge |
-| `diff_abundance_results.csv` | Wilcoxon test results — 6 comparisons × 71 taxa = 426 tests |
 
 Full field descriptions and quality notes: see `data/DATA_DESCRIPTION.md`.
 
@@ -66,11 +65,11 @@ The core question: **Does arthritis comorbidity mask or alter the psoriasis skin
 
 ### Nine Comparison Groups (subject-level abundance profiles)
 
-Repeated samples are averaged within subject and the relevant site/lesion stratum before testing. Counts below are **subjects**, not sample counts.
+Each row is a distinct skin swab, not a technical replicate. Lesion-status tests now use only explicit left/right contralateral pairs from the same participant and body site. There are 13 pairs from 10 participants (5 ear, 8 elbow); A_All averages each participant's matched site-pair values so no participant contributes more than once.
 
 | Code | Comparison | Subjects | Test design |
 |------|-----------|----------|-------------|
-| **A_All** | Lesional vs non-lesional, all sites | 21 matched pairs | Paired |
+| **A_All** | Lesional vs non-lesional, all sites | 10 participants with ≥1 matched site pair | Paired; average across that participant's matched sites |
 | **B_Ear** | Lesional vs non-lesional, ear | 5 matched pairs | Paired |
 | **C_Elbow** | Lesional vs non-lesional, elbow | 8 matched pairs | Paired |
 | **D_Grp** | Pso-only vs Pso+Arthritis, all sites, non-lesional | 20 vs 5 | Independent groups |
@@ -87,11 +86,11 @@ Repeated samples are averaged within subject and the relevant site/lesion stratu
 | Analysis | Method | Formula / Test |
 |----------|--------|----------------|
 | Alpha diversity | Gini-Simpson + species richness | W = 1 - Σpᵢ²; rarefaction-free |
-| Paired Δ tests | Wilcoxon signed-rank (within subject) | Δ_richness = lesional − non-lesional, per body site |
+| Paired alpha and abundance tests | Wilcoxon signed-rank on exact contralateral pairs | Ear n=5 pairs; elbow n=8 pairs; A_All averages site deltas per participant |
 | Beta diversity | Bray–Curtis PCoA via cmdscale | BC(i,j) = Σ\|yᵢₖ−yⱼₖ\| / Σ(yᵢₖ+yⱼₖ); classical MDS for variance explained |
-| PERMANOVA | adonis2 (vegan) | F = (SS_model/k)/(SS_residual/(n−1−k)); 999 permutations |
-| Differential abundance | Paired Wilcoxon signed-rank for A-C; Wilcoxon rank-sum for D-I, per taxon on subject-level profiles | BH/FDR correction within each comparison |
-| Intra vs inter beta | Within-subject vs between-subject pairwise BC distances | Mann–Whitney U test on distance distributions |
+| PERMANOVA | adonis2 on matched samples, site-adjusted | Lesion-status permutations restricted within participant; 999 permutations |
+| Differential abundance | Paired Wilcoxon signed-rank for A-C; Wilcoxon rank-sum for D-I, per taxon on subject-level profiles | BH/FDR correction separately within each comparison (71 taxa per comparison) |
+| Beta pair distances | Bray–Curtis distance within each contralateral pair | Descriptive only; no test treating pairwise distances as independent |
 
 ### Software Versions
 
@@ -114,16 +113,22 @@ Repeated samples are averaged within subject and the relevant site/lesion stratu
 | Metric | Range | Mean ± SD |
 |--------|-------|-----------|
 | Species richness | 1 – 58 | 14.3 ± 11.8 |
-| Gini-Simpson index | 0.08 – 1.00 | 0.48 ± 0.26 |
+| Gini-Simpson index | 0 – 0.92 | 0.52 ± 0.26 |
 
-- **PERMANOVA**: Model significant (F = 2.13, Pr(>F) = 0.001\*\*\*) — overall microbiome structure differs across lesion status × disease group × body site
-- Paired lesional vs non-lesional differences not statistically significant at individual levels (p > 0.05 for both ear and elbow), consistent with the original paper's nuanced findings
+- **Matched-pair PERMANOVA** (26 samples from 13 site pairs, participant-blocked; adjusted for site): lesion status F=0.51, p=0.497; body site F=2.20, p=0.025. PCoA of all 89 samples remains descriptive.
+- No alpha-diversity lesion contrast passed BH adjustment across the four site-by-metric tests. Richness is calculated only from the filtered 71-taxon table.
 
 ### Phase 3: Differential Abundance (639 tests: 9 comparisons × 71 taxa)
 
-**Current subject-level analysis:** repeated samples are averaged within each subject and comparison stratum. Lesional/non-lesional contrasts use paired subjects; Pso-only/Pso+Arthritis contrasts compare independent subject profiles.
+The comparisons are organized into **three analysis families**, each containing three comparisons:
 
-**Result:** no taxa pass BH/FDR < 0.05 in the current subject-level analysis. This differs from the earlier exploratory sample-level run, whose apparent significant hits were not reliable because samples from the same subject were treated as independent. Use the regenerated `data/TettAJ_ps_arthritis/diff_abundance_results.csv` as the current result.
+1. **A - lesion status:** A_All, B_Ear, C_Elbow (paired participants across the cohort)
+2. **B - arthritis in non-lesional skin:** D_Grp, E_Grp_E, F_Grp_L (Pso-only vs Pso+Arthritis)
+3. **C - arthritis in lesional skin:** G_Grp_Lesional, H_Grp_Lesional_E, I_Grp_Lesional_L (Pso-only vs Pso+Arthritis)
+
+A-C use explicit contralateral pairs; A_All first averages matched site-pair values within each participant. D-I compare independent participant-level profiles within the specified lesion/site stratum. BH/FDR correction is performed **separately for each comparison** across its 71 taxa. Revised CSVs are in `results/matched_reanalysis/phase3/`, with one file per comparison in `separate_analyses/`. Revised figures are in `figures/matched_reanalysis/phase3/`.
+
+**Result:** no taxa pass BH/FDR < 0.05 in the matched reanalysis. Use `results/matched_reanalysis/phase3/diff_abundance_results.csv` as the current result. Superseded differential-abundance tables were removed from the active data directory and archived under `.pi-backups/20261201_154845_cleanup_rf/`.
 
 The earlier sample-level hits (including *Corynebacterium pseudogenitalium*, *S. epidermidis*, *M. restricta*, and *C. granulosum*) should not be reported as confirmed findings. The arthritis groups are small, especially the ear and elbow strata; lack of FDR-significant taxa is not evidence that there is no biological effect.
 
@@ -131,18 +136,15 @@ The earlier sample-level hits (including *Corynebacterium pseudogenitalium*, *S.
 
 The Phase 3 script explicitly estimates this interaction at subject level and within body site. For each subject with both lesional and non-lesional samples at a site, it calculates `delta_CLR = mean(CLR_lesional) - mean(CLR_non-lesional)`, then compares those deltas between Pso-only and Pso+Arthritis subjects. This is an effect-modification / lesion-by-arthritis interaction analysis, not a causal estimate. There are 5 complete ear pairs (3 Pso-only, 2 Pso+Arthritis) and 8 elbow pairs (7 Pso-only, 1 Pso+Arthritis). The elbow interaction is not tested because only one PsA subject has a complete pair; the ear test is highly underpowered. No tested interaction passes FDR < 0.05.
 
-Outputs: `data/TettAJ_ps_arthritis/arthritis_lesion_interaction_results.csv` and `figures/fig07_arthritis_lesion_interaction.png`.
+The interaction analysis remains exploratory. Revised output: `results/matched_reanalysis/phase3/arthritis_lesion_interaction_results.csv` and `figures/matched_reanalysis/phase3/fig07_arthritis_lesion_interaction.png`.
 
-### Phase 2 Figures
+### Revised matched-reanalysis outputs
 
-| Figure | Description |
-|--------|-------------|
-| `fig02_alpha_diversity.png` | Boxplots of richness + Gini-Simpson, 3 panels (Ear / Elbow / All sites) |
-| `fig02_alpha_richness_detail.png` | Detailed ear/elbow richness panels with jitter |
-| `fig03_beta_pcoa_main.png` | PCoA colored by lesion status (PCoA1=XX%, PCoA2=XX%) |
-| `fig03_beta_pcoa_faceted.png` | PCoA faceted by body site × lesion status |
-| `fig04_volcano_all.png` | Publication-labeled volcano panels for all 9 differential abundance comparisons |
-| `fig07_arthritis_lesion_interaction.png` | Taxon-wise lesion-effect modification by arthritis status, by body site |
+Phase 2 tables are in `results/matched_reanalysis/phase2/` (`alpha_matched_pair_differences.csv`, `alpha_matched_pair_tests.csv`, `beta_permanova_matched.csv`, `beta_dispersion_matched.csv`, and `beta_matched_pair_distances.csv`). Phase 2 figures are in `figures/matched_reanalysis/phase2/`, including `fig02_alpha_matched_pairs.png` and `fig04_beta_matched_pairs.png`. Superseded root-level plots were removed and archived under `.pi-backups/20261201_154845_cleanup_rf/`.
+
+### Arthritis-status Random Forest
+
+`scripts/05_arthritis_random_forest.R` classifies Pso-only vs Pso+Arthritis from one non-lesional-ear abundance profile per participant (17 vs 5 participants), using leave-one-subject-out validation. Out-of-subject AUC is 0.571; at a 0.5 threshold, sensitivity is 0 and balanced accuracy is 0.50. Treat the model and feature importance as exploratory, not as validated biomarkers. Outputs are in `results/matched_reanalysis/arthritis_rf/` and `figures/matched_reanalysis/arthritis_rf/`.
 
 See `scripts/` for full pipeline code.
 
@@ -158,7 +160,9 @@ See `scripts/` for full pipeline code.
 ├── scripts/
 │   ├── 01_load_and_clean.R            # Load CMS, merge supplement, filter taxa → phyloseq
 │   ├── 02_alpha_beta_diversity.R      # Richness, Gini-Simpson, PCoA, PERMANOVA, boxplots
-│   ├── 03_differential_abundance.R    # Subject-level Wilcoxon per taxon × 9 comparisons, volcano plots
+│   ├── 03_differential_abundance.R    # Matched lesion tests + subject-level arthritis tests
+│   ├── 04_paper_aligned_analysis.R    # Preserved separate paper-aligned analysis
+│   ├── 05_arthritis_random_forest.R   # LOSO RF for arthritis status
 │   └── scan_candidates_fast.R         # Survey of other CMS datasets (standby)
 │
 ├── data/
@@ -168,25 +172,17 @@ See `scripts/` for full pipeline code.
 │   │   ├── _subj_abund.rds            # Subject-level aggregated abundances
 │   │   ├── _subj_metadata.rds         # Per-subject summary metadata
 │   │   ├── _filtered_abundance.csv    # 89 samples × 71 taxa
-│   │   ├── _metadata_all.csv          # Full sample-level table
-│   │   ├── diff_abundance_results.csv # 639 subject-level taxon tests (9 comparisons)
-│   │   └── arthritis_lesion_interaction_results.csv # CLR lesion-delta interaction tests
+│   │   └── _metadata_all.csv          # Full sample-level table
 │
-├── figures/
-│   ├── fig02_alpha_diversity.png
-│   ├── fig02_alpha_richness_detail.png
-│   ├── fig03_beta_pcoa_main.png
-│   ├── fig03_beta_pcoa_faceted.png
-│   ├── fig04_volcano_all.png
-│   ├── fig05_taxa_abundance_patterns.png
-│   ├── fig06_significance_heatmap.png
-│   └── fig07_arthritis_lesion_interaction.png
-│
+├── results/matched_reanalysis/        # Current Phase 2/3 and arthritis-RF outputs
+├── figures/matched_reanalysis/        # Current reanalysis figures
+├── results/paper_aligned/             # Preserved paper-aligned outputs
+├── figures/paper_aligned/             # Preserved paper-aligned figures
 ├── TettAJ_analysis.Rmd                # Original exploration script (sections 1–5)
 ├── TettAJ_analysis.html               # Knitted output of original script
-├── 41522_2017_Article_22.pdf          # Original paper PDF
-├── 41522_2017_22_MOESM1_ESM.xlsx      # Supplementary Table S2 (patient metadata)
-└── 41522_2017_22_MOESM3_ESM.xlsx      # Sequencing stats supplementary table
+├── 41522_2017_Article_22.pdf           # Original paper PDF
+├── 41522_2017_22_MOESM1_ESM.xlsx       # Supplementary Table S2 (patient metadata)
+└── 41522_2017_22_MOESM3_ESM.xlsx       # Sequencing stats supplementary table
 ```
 
 ---
@@ -195,7 +191,7 @@ See `scripts/` for full pipeline code.
 
 | Priority | Task | Status |
 |----------|------|--------|
-| **High** | Build multi-label classification model (Random Forest + Elastic Net) predicting `(lesion)` × `(arthritis)` independently | Phase 4 not yet written |
+| **High** | Validate arthritis-status classification in a larger independent cohort | Current RF is exploratory (5 PsA subjects in the selected stratum) |
 | **High** | Decompose signatures: shared vs disease-specific vs interaction (ANOVA contrast approach) | Part of analysis plan §3 |
 | Medium | Strain-level analysis: SPAdes + MetaMLST for S. epidermidis/P. acnes from FASTQ (SRP057859) | Requires raw FASTQ download |
 | Medium | Extend framework to additional CMS cohorts (obesity twins, IBD subtypes, etc.) | See `scan_candidates_fast.R` |

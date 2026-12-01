@@ -1,0 +1,2 @@
+"analysis","n_subjects","n_pso_only","n_psoriasis_arthritis","n_taxa","ntree","mtry","validation","auc","accuracy","balanced_accuracy","sensitivity","specificity"
+"non-lesional ear; one mean profile per subject",22,17,5,71,500,8,"leave-one-subject-out",0.570588235294118,0.772727272727273,0.5,0,1

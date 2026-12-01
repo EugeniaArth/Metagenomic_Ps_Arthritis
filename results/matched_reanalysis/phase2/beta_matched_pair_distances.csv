@@ -1,0 +1,14 @@
+"subject_id","site","lesion_sample","nonlesional_sample","bray_curtis"
+"TettAJ_2016106","ear","SK_CT106RCL_t1M14","SK_CT106RCR_t1M14",0.551418842069771
+"TettAJ_201616","ear","Steph_b2_49","Steph_b2_50",0.380178196554026
+"TettAJ_201617","ear","Steph_b2_53","Steph_b2_54",0.257677343795796
+"TettAJ_201620","ear","Steph_b2_65","Steph_b2_66",0.390119001507058
+"TettAJ_20166","ear","Steph_b2_17","Steph_b2_18",0.561933921903994
+"TettAJ_2016104","elbow","SK_CT104OSL_t1M14","SK_CT104OSR_t1M14",0.164613123598057
+"TettAJ_2016108","elbow","SK_CT108OSR_t1M14","SK_CT108OSL_t1M14",1
+"TettAJ_201613","elbow","Steph_b2_39","Steph_b2_40",0.25519221090308
+"TettAJ_201615","elbow","Steph_b2_47","Steph_b2_48",0.138888057181615
+"TettAJ_201616","elbow","Steph_b2_51","Steph_b2_52",0.503176487433748
+"TettAJ_201617","elbow","Steph_b2_56","Steph_b2_55",0.821679843371578
+"TettAJ_201620","elbow","Steph_b2_68","Steph_b2_67",0.316700560003292
+"TettAJ_201621","elbow","Steph_b2_71","Steph_b2_72",0.460509930629457
