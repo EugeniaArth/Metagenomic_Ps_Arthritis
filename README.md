@@ -63,6 +63,12 @@ Within each patient: paired lesional vs non-lesional samples
 
 The core question: **Does arthritis comorbidity mask or alter the psoriasis skin microbiome signature?** Can we decompose into shared vs arthritis-specific components?
 
+### Pipeline overview
+
+![Cornus candidate-screening pipeline](figures/cornus_ugt84_pipeline.drawio.png)
+
+[Open the editable draw.io source](figures/cornus_ugt84_pipeline.drawio).
+
 ### Nine Comparison Groups (subject-level abundance profiles)
 
 Each row is a distinct skin swab, not a technical replicate. Lesion-status tests now use only explicit left/right contralateral pairs from the same participant and body site. There are 13 pairs from 10 participants (5 ear, 8 elbow); A_All averages each participant's matched site-pair values so no participant contributes more than once.
@@ -193,9 +199,6 @@ See `scripts/` for full pipeline code.
 |----------|------|--------|
 | **High** | Validate arthritis-status classification in a larger independent cohort | Current RF is exploratory (5 PsA subjects in the selected stratum) |
 | **High** | Decompose signatures: shared vs disease-specific vs interaction (ANOVA contrast approach) | Part of analysis plan §3 |
-| Medium | Strain-level analysis: SPAdes + MetaMLST for S. epidermidis/P. acnes from FASTQ (SRP057859) | Requires raw FASTQ download |
-| Medium | Extend framework to additional CMS cohorts (obesity twins, IBD subtypes, etc.) | See `scan_candidates_fast.R` |
-| Low | External validation: cross-study transfer learning | Long-term |
 
 ---
 
