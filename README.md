@@ -65,9 +65,9 @@ The core question: **Does arthritis comorbidity mask or alter the psoriasis skin
 
 ### Pipeline overview
 
-![Cornus candidate-screening pipeline](figures/cornus_ugt84_pipeline.drawio.png)
+![Pipeline](figures/pipeline_overview.jpg)
 
-[Open the editable draw.io source](figures/cornus_ugt84_pipeline.drawio).
+[Open the editable draw.io source](figures/pipeline_overview.drawio).
 
 ### Nine Comparison Groups (subject-level abundance profiles)
 
